@@ -1,8 +1,8 @@
-import { STICKER_PACK } from '../config';
+import { PLACEHOLDER_PHOTOS, STICKER_PACK } from '../config';
 import type { RuntimeConfig, SceneTag, StyleProfile, User, MessageKind } from '../types';
 import { pick, topKeys } from '../util';
 import type { Insight, Need } from './understanding';
-import { pickProactiveTopic } from './understanding';
+import { pickProactiveTopic, understand } from './understanding';
 
 export interface GeneratedReply {
   parts: string[];
@@ -70,7 +70,7 @@ const SELF_SHARE = [
 ];
 
 /** 把一句通用回复按用户画像"染色"：句长、语气词、表情、标点习惯 */
-function stylize(text: string, style: StyleProfile, allowSadParticles = true): string {
+export function stylize(text: string, style: StyleProfile, allowSadParticles = true): string {
   if (!style.messageCount) return text;
   let output = text;
 
@@ -100,22 +100,35 @@ function stylize(text: string, style: StyleProfile, allowSadParticles = true): s
 
 const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
 
-export function calibrationReply(user: User, text: string, config: RuntimeConfig): GeneratedReply {
+export function calibrationReply(user: User, text: string, _config: RuntimeConfig): GeneratedReply {
   const count = user.style.messageCount;
-  if (count <= 1) {
-    return { parts: [pick(CALIBRATION_OPENERS)], kind: 'text' };
+  if (count <= 1) return { parts: [pick(CALIBRATION_OPENERS)], kind: 'text' };
+
+  // 先理解用户刚说了什么、需要什么情绪价值，再决定"接住"还是"换个角度问"
+  const history = user.calibrationMessages.filter((item) => item.role === 'user').slice(-6).map((item) => item.content);
+  const insight = understand(history, text);
+  const recentAi = user.calibrationMessages.filter((item) => item.role === 'ai').slice(-10).map((item) => item.content);
+  const hookOptions = (insight.topics ?? []).flatMap((topic) => TOPIC_HOOKS[topic] ?? []);
+  const prefix = hookOptions.length && Math.random() < 0.5 ? `${pick(hookOptions)}，` : '';
+  const ack = pick(EMPATHY[insight.need] ?? EMPATHY.listen);
+  const mirror = user.style.particles.length && Math.random() < 0.35 ? pick(user.style.particles) : '';
+
+  // 用户没说完 / 明确要空间时，只接住、不追问，避免抢话
+  if (insight.need === 'space' || insight.unfinished) {
+    return { parts: [`${prefix}${ack}${mirror}`], kind: 'text' };
   }
 
+  // 按最薄弱场景挑问题，并排除最近问过的句子，杜绝来回问同一句
   const scenes = user.style.scenes;
   const weakest = (Object.keys(scenes) as SceneTag[])
     .filter((scene) => scene !== 'other')
     .sort((a, b) => scenes[a] - scenes[b])[0];
-  const question = pick(CALIBRATION_PROMPTS[weakest] ?? CALIBRATION_PROMPTS.other);
-  const mirror = user.style.particles.length && Math.random() < 0.4 ? pick(user.style.particles) : '';
-  const prefix = Math.random() < 0.5 ? pick(['嗯嗯', '我记下了', '好', '原来是这样']) + '，' : '';
+  const pool = CALIBRATION_PROMPTS[weakest] ?? CALIBRATION_PROMPTS.other;
+  const fresh = pool.filter((question) => !recentAi.some((previous) => previous.includes(question)));
+  const question = pick(fresh.length ? fresh : pool);
 
-  if (Math.random() < 0.12) return { parts: [pick(STICKER_PACK)], kind: 'sticker', sticker: pick(STICKER_PACK) };
-  return { parts: [`${prefix}${question}${mirror}`], kind: 'text' };
+  if (Math.random() < 0.08) return { parts: [pick(STICKER_PACK)], kind: 'sticker', sticker: pick(STICKER_PACK) };
+  return { parts: [`${prefix}${ack}，${question}${mirror}`], kind: 'text' };
 }
 
 export interface TwinContext {
@@ -191,16 +204,21 @@ export function proactiveReply(ctx: TwinContext): GeneratedReply {
   ];
   const { prompt } = pickProactiveTopic(preferred);
   const photos = ctx.partner.photos ?? [];
-  const canSharePhoto = ctx.partner.questionnaire.sharePhotos !== false && photos.length > 0;
+  const linked = (ctx.partner.questionnaire.socialLinks ?? []).length > 0;
+  // 勾选愿意关联平台时，即使还没上传照片，也用本地占位图演示"偶尔抛出图片分享"；
+  // 关联平台只是意愿标记，绝不抓取第三方数据，占位图 caption 会明确标注。
+  const photoPool: { caption: string; image: string }[] = photos.length ? photos : PLACEHOLDER_PHOTOS;
+  const canSharePhoto = ctx.partner.questionnaire.sharePhotos !== false && (photos.length > 0 || linked);
 
-  // 有照片且愿意分享时，用"照片 + 一句话"的形式主动分享日常
-  if (canSharePhoto && Math.random() < 0.55) {
-    const photo = pick(photos);
+  // 有照片 / 关联意愿且愿意分享时，用"照片 + 一句话"的形式主动分享日常
+  if (canSharePhoto && Math.random() < (linked ? 0.8 : 0.55)) {
+    const photo = pick(photoPool);
+    const caption = photo.caption || '给你看看';
     return {
-      parts: [stylize(prompt, style, false), photo.caption ? stylize(photo.caption, style, false) : '给你看看'],
+      parts: [stylize(prompt, style, false), stylize(caption, style, false)],
       kind: 'image',
       image: photo.image,
-      caption: photo.caption,
+      caption,
       proactive: true,
     };
   }

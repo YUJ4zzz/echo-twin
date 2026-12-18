@@ -152,6 +152,7 @@ button { cursor: pointer; }
 .tool-row { display: flex; gap: 8px; align-items: center; margin-bottom: 9px; }
 .tool-btn { border: 0; background: transparent; color: var(--text-sub); font-size: 18px; padding: 4px 7px; border-radius: 7px; }
 .tool-btn:hover { background: var(--surface-2); color: var(--text); }
+.tool-btn.active { background: var(--brand); color: #fff; }
 .tool-hint { font-size: 11px; color: var(--text-sub); margin-left: auto; }
 .input-row { display: flex; gap: 10px; align-items: flex-end; }
 .input-row textarea {

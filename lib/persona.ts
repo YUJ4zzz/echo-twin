@@ -155,16 +155,26 @@ export function calibrationStatus(user: User, config: RuntimeConfig): Calibratio
   const days = config.calibrationDays;
   const messages = config.calibrationMinMessages;
   const scenes = config.calibrationMinScenes;
-  const reqDays = { current: daysElapsed, required: days, met: daysElapsed >= days };
+  const requiredConfidence = config.calibrationConfidence;
   const reqMessages = { current: user.style.messageCount, required: messages, met: user.style.messageCount >= messages };
   const reqScenes = { current: scenesCovered, required: scenes, met: scenesCovered >= scenes };
+  const reqConfidence = {
+    current: user.style.confidence,
+    required: requiredConfidence,
+    met: user.style.confidence >= requiredConfidence,
+  };
+  // 模仿语言风格看的是样本密度与场景覆盖，不是日历天数：
+  // 置信度与样本量都达标时，允许置信度替代天数解锁匹配，避免"明明够像了却还要等 7 天"。
+  const confidenceShortcut = reqConfidence.met && reqMessages.met;
+  const reqDays = { current: daysElapsed, required: days, met: daysElapsed >= days || confidenceShortcut };
   return {
     ready: reqDays.met && reqMessages.met && reqScenes.met,
     messageCount: user.style.messageCount,
     daysElapsed,
     scenesCovered,
     confidence: user.style.confidence,
-    requirements: { days: reqDays, messages: reqMessages, scenes: reqScenes },
+    requirements: { days: reqDays, messages: reqMessages, scenes: reqScenes, confidence: reqConfidence },
+    confidenceShortcut: confidenceShortcut && daysElapsed < days,
   };
 }
 

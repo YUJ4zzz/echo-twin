@@ -76,6 +76,9 @@ export interface CalibrationMessage {
   kind: MessageKind;
   scene: SceneTag;
   at: number;
+  /** 校准期也能发图片 / 自定义表情包，作为风格样本 */
+  image?: string;
+  caption?: string;
 }
 
 export interface User {
@@ -140,6 +143,8 @@ export interface RuntimeConfig {
   calibrationDays: number;
   calibrationMinMessages: number;
   calibrationMinScenes: number;
+  /** 画像置信度达标时可代替"天数"解锁匹配：模仿风格看样本密度而非日历 */
+  calibrationConfidence: number;
   affinityStart: number;
   affinityMax: number;
   /** 自定义内容的语义匹配最高加分（低权重） */
@@ -177,5 +182,8 @@ export interface CalibrationStatus {
     days: { current: number; required: number; met: boolean };
     messages: { current: number; required: number; met: boolean };
     scenes: { current: number; required: number; met: boolean };
+    confidence: { current: number; required: number; met: boolean };
   };
+  /** 是否由置信度替代天数解锁，便于界面说明 */
+  confidenceShortcut?: boolean;
 }

@@ -4,6 +4,7 @@ import { llmChat, type LLMChatMessage } from './llm-engine';
 import { understand, type Insight } from './understanding';
 import {
   calibrationReply,
+  stylize,
   openingReply,
   proactiveReply,
   twinReply,
@@ -56,19 +57,32 @@ async function withFallback(
   }
 }
 
-export function generateCalibration(user: User, text: string, config: RuntimeConfig): Promise<EngineResult> {
+export function generateCalibration(
+  user: User,
+  text: string,
+  config: RuntimeConfig,
+  mirror = false,
+): Promise<EngineResult> {
   const history: LLMChatMessage[] = user.calibrationMessages
     .slice(-8)
     .map((message) => ({ role: message.role === 'user' ? 'user' : 'assistant', content: message.content }));
+  const mirrorHint = mirror
+    ? `严格模仿对方当前的说话方式：${describeStyle(user.style)}。不要引导腔、不要点评用词，像朋友一样自然接话。`
+    : '每次只问一个问题，语气自然，不要点评对方的用词，不要重复问过的问题。';
   return withFallback(
     () =>
       llmMessages(
         '你正在做"风格校准"：温和地引导对方多说话，覆盖日常、情绪、分享、观点等不同场景；' +
-          '每次只问一个问题，语气自然，不要点评对方的用词，不要重复问过的问题。' +
-          '等对方把话说完再回应，不要抢话。',
+          mirrorHint +
+          '等对方把话说完再回应，不要抢话；也不要反复问同一句。',
         history,
       ),
-    () => calibrationReply(user, text, config),
+    () => {
+      const reply = calibrationReply(user, text, config);
+      if (!mirror || !user.style.messageCount) return reply;
+      // 镜像模式：本地引擎没有大模型，就用已提取的画像给回复"染色"，至少不再像机器人
+      return { ...reply, parts: reply.parts.map((part) => stylize(part, user.style)) };
+    },
   );
 }
 

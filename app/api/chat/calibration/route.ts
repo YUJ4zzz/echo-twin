@@ -12,13 +12,18 @@ interface CalibrationBody {
   userId?: string;
   text?: string;
   kind?: MessageKind;
+  image?: string;
+  caption?: string;
+  /** 用用户自己的口吻回话，而不是引导助手腔 */
+  mirror?: boolean;
 }
 
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as CalibrationBody;
   const text = (body.text ?? '').trim();
   const kind: MessageKind = body.kind ?? 'text';
-  if (!text) return NextResponse.json({ ok: false, error: '消息不能为空' }, { status: 400 });
+  const content = text || body.caption || '[图片]';
+  if (!text && !body.image) return NextResponse.json({ ok: false, error: '消息不能为空' }, { status: 400 });
 
   const data = await getData();
   const user = data.users.find((item) => item.id === body.userId);
@@ -28,15 +33,17 @@ export async function POST(req: Request) {
   const userMessage: CalibrationMessage = {
     id: uid('c_'),
     role: 'user',
-    content: text,
+    content,
     kind,
-    scene: detectScene(text),
+    scene: detectScene(content),
+    image: body.image,
+    caption: body.caption,
     at,
   };
   user.calibrationMessages.push(userMessage);
-  user.style = updateStyle(user.style, text, kind, at);
+  user.style = updateStyle(user.style, content, kind, at);
 
-  const reply = await generateCalibration(user, text, data.config);
+  const reply = await generateCalibration(user, content, data.config, Boolean(body.mirror));
   const aiMessages: CalibrationMessage[] = reply.parts.map((part, index) => ({
     id: uid('c_'),
     role: 'ai',

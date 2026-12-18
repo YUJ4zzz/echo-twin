@@ -56,6 +56,7 @@ export function buildDefaultConfig(): RuntimeConfig {
     calibrationDays: envInt('CALIBRATION_DAYS', 7),
     calibrationMinMessages: envInt('CALIBRATION_MIN_MESSAGES', 150),
     calibrationMinScenes: envInt('CALIBRATION_MIN_SCENES', 3),
+    calibrationConfidence: Number.parseFloat(process.env.CALIBRATION_CONFIDENCE ?? '0.75') || 0.75,
     affinityStart: envInt('AFFINITY_START', 50),
     affinityMax: envInt('AFFINITY_MAX', 100),
     semanticWeight: envInt('SEMANTIC_WEIGHT', 6),
@@ -84,4 +85,24 @@ export const STICKER_GROUPS: { name: string; items: string[] }[] = [
   { name: '陪伴', items: ['💤', '🎧', '🧸', '📷', '🌊', '☔', '📚', '🪐', '🎈'] },
 ];
 export const STICKER_PACK = STICKER_GROUPS.flatMap((group) => group.items);
+
+/**
+ * 本地生成的"日常照片"占位图：仅在用户勾选了愿意关联社交平台、但还没上传自己的照片时使用，
+ * 用来演示"分身偶尔抛出图片分享"的交互。不会抓取任何第三方平台数据，caption 会明确标注占位。
+ */
+const placeholderSvg = (bg: string, accent: string): string =>
+  'data:image/svg+xml;charset=utf-8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240">` +
+      `<rect width="320" height="240" fill="${bg}"/>` +
+      `<circle cx="238" cy="66" r="32" fill="${accent}"/>` +
+      `<path d="M0 206 L86 132 L158 182 L232 124 L320 194 L320 240 L0 240 Z" fill="${accent}" opacity="0.6"/>` +
+      `</svg>`,
+  );
+
+export const PLACEHOLDER_PHOTOS: { caption: string; image: string }[] = [
+  { caption: '[原型占位图] 刚刷到这一幕，给你看看', image: placeholderSvg('#dbe7f3', '#8fb3d9') },
+  { caption: '[原型占位图] 今天路过拍的，随手分享', image: placeholderSvg('#f3e4db', '#d9a88f') },
+  { caption: '[原型占位图] 这种天气看着就很舒服', image: placeholderSvg('#e0efe6', '#8fc7a8') },
+];
 export const EMOJI_POOL = ['😂', '🥰', '😭', '🥺', '✨', '🫠', '🤔', '😴', '🫶', '🍀', '🫠', '🥲', '🤭', '😌'];

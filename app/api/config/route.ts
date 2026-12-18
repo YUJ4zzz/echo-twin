@@ -33,6 +33,9 @@ export async function POST(req: Request) {
       (config[field] as number) = Math.max(0, Math.round(value));
     }
   }
+  if (typeof body.calibrationConfidence === 'number' && Number.isFinite(body.calibrationConfidence)) {
+    config.calibrationConfidence = Math.max(0, Math.min(1, body.calibrationConfidence));
+  }
   if (Array.isArray(body.triggerRules)) {
     config.triggerRules = body.triggerRules.map((rule) => ({
       ...rule,

@@ -120,7 +120,7 @@ export function makeDemoUser(index = 0): User {
       customAnswers: index % DEMOS.length === 0
         ? [{ id: 'ca_1', question: '理想中的陪伴是什么样', answer: '不用一直说话，但发消息有人接住就好' }]
         : [{ id: 'ca_1', question: '周末一般怎么过', answer: '找个安静的地方看书喝咖啡，慢慢来不着急' }],
-      socialLinks: [],
+      socialLinks: index % DEMOS.length === 0 ? ['Instagram', '小红书'] : [],
       sharePhotos: true,
       allowProactive: true,
     },

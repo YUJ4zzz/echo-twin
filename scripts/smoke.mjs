@@ -16,6 +16,13 @@ const assert = (condition, message) => {
 };
 
 const TINY_IMAGE = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#fcc"/></svg>');
+const HISTORY_LINES = [
+  '今天下班好早，终于能歇一会儿了', '刚刚看到一只超胖的橘猫，笑死我了哈哈哈',
+  '其实我觉得相处还是细节比较重要', '最近有点累，事情堆在一起有点喘不过气',
+  '给你看看我今天的晚饭～还挺好吃的', '谢谢你还愿意听我说这些',
+  '周末打算出去走走，天气好像不错', '我不太喜欢被一直催，会有点烦',
+  '刚听到一首歌，莫名有点想哭', '嗯嗯，你说的我记住啦',
+];
 
 async function main() {
   console.log(`EchoTwin 冒烟测试 → ${BASE}\n`);
@@ -25,6 +32,7 @@ async function main() {
   await call('/api/reset', {});
   const config = await call('/api/config', {});
   assert(config.config.semanticWeight >= 0 && config.config.replyDelayMs > 0, '新增可调参数已生效（语义权重 / 打字延迟）');
+  assert(config.config.calibrationConfidence === 0.75, '置信度替代天数阈值默认 0.75');
 
   const profile = await call('/api/profile', {
     nickname: '测试用户',
@@ -52,9 +60,20 @@ async function main() {
   assert(first.messages.length >= 2, '校准期收发消息并更新画像');
   assert(first.status.messageCount === 1, '画像样本计数正确');
 
-  await call('/api/config', { calibrationDays: 0, calibrationMinMessages: 8, calibrationMinScenes: 1 });
-  const batch = await call('/api/calibration/batch', { userId, samples: ['今天好累', '哈哈哈好开心', '其实我觉得细节更重要', '抱抱你别难过'] });
-  assert(batch.status.ready === true, `批量样本后校准达标 (${batch.inserted} 条)`);
+  const mirrored = await call('/api/chat/calibration', { userId, text: '哈哈那只猫真的太胖了', mirror: true });
+  assert(mirrored.messages.length >= 2 && Boolean(mirrored.engine), '镜像口吻模式可正常回话');
+  const calImage = await call('/api/chat/calibration', {
+    userId, text: '', kind: 'image', image: TINY_IMAGE, caption: '校准期发的图',
+  });
+  assert(calImage.messages.some((m) => m.kind === 'image' && Boolean(m.image)), '校准期也能发图片作为风格样本');
+
+  // 真实聊天记录导入：不重复填充、不伪造聊天天数，靠画像置信度替代天数解锁
+  const history = Array.from({ length: 160 }, (_, i) => HISTORY_LINES[i % HISTORY_LINES.length]);
+  const imported = await call('/api/calibration/batch', { userId, samples: history, exact: true });
+  assert(imported.inserted === 160, '聊天记录按原样导入（不重复填充）');
+  assert(imported.status.daysElapsed < 1, '导入记录不伪造多天聊天跨度');
+  assert(imported.status.confidenceShortcut === true, '画像置信度达标，替代天数门槛');
+  assert(imported.status.ready === true, '样本/场景/置信度达标后可匹配（不再被 7 天卡住）');
 
   const matched = await call('/api/match', { userId });
   assert(Boolean(matched.pair && matched.partner), `匹配成功：${matched.partner?.nickname} / ${matched.score} 分`);
@@ -90,14 +109,36 @@ async function main() {
   });
   assert(withImage.messages.some((m) => m.kind === 'image'), '图片消息可发送与持久化');
 
-  const proactive = await call('/api/chat/proactive', { userId, pairId: matched.pair.id, force: true });
-  assert(proactive.messages?.length >= 1, `分身主动找话题/分享日常：${proactive.messages.map((m) => m.content).join(' | ')}`);
-  assert(proactive.messages.every((m) => m.proactive === true), '主动消息带 proactive 标记');
+  let sharedPhoto = false;
+  let proactiveSample = '';
+  for (let i = 0; i < 6; i += 1) {
+    const proactive = await call('/api/chat/proactive', { userId, pairId: matched.pair.id, force: true });
+    assert(proactive.messages?.length >= 1, `分身主动找话题/分享日常：${proactive.messages.map((m) => m.content).join(' | ')}`);
+    assert(proactive.messages.every((m) => m.proactive === true), '主动消息带 proactive 标记');
+    proactiveSample = proactive.messages.map((m) => m.content).join(' | ');
+    if (proactive.messages.some((m) => m.kind === 'image' && m.image)) sharedPhoto = true;
+    if (sharedPhoto) break;
+  }
+  assert(sharedPhoto, `关联平台/照片意愿能触发主动图片分享（抽样：${proactiveSample}）`);
 
   const state = await call(`/api/state?userId=${userId}`);
   assert(state.messages.length >= 8, `状态接口返回完整会话 (${state.messages.length} 条)`);
   assert(state.engine === 'mock' || state.engine === 'llm', `AI 引擎：${state.engine}`);
   assert(state.user.stickers.length === 1 && state.user.photos.length === 1, '状态包含自定义表情包与照片');
+  assert(state.status?.requirements.confidence.required === 0.75, '状态返回置信度要求');
+
+  // 调试跳过：完全没校准的新用户也能直接进匹配与聊天界面
+  const fresh = await call('/api/profile', {
+    nickname: '跳过测试', avatar: '🙂', consentDisclosed: true,
+    questionnaire: {
+      gender: 'other', age: 25, hometown: '上海', city: '上海',
+      languages: ['中文'], expectedGenders: ['any'], interests: ['音乐'],
+      companionStyle: 'gentle', activeHours: 'night', bio: '', dealBreakers: [],
+      customTags: [], customAnswers: [], socialLinks: [], sharePhotos: true, allowProactive: true,
+    },
+  });
+  const forced = await call('/api/match', { userId: fresh.userId, force: true });
+  assert(Boolean(forced.pair), '跳过校准（force）可直接匹配');
 
   console.log('\n全部通过 ✓');
 }

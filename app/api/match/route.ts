@@ -12,15 +12,16 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => ({}))) as { userId?: string };
+  const body = (await req.json().catch(() => ({}))) as { userId?: string; force?: boolean };
   const data = await getData();
   const user = data.users.find((item) => item.id === body.userId);
   if (!user) return NextResponse.json({ ok: false, error: '用户不存在' }, { status: 404 });
 
   const status = calibrationStatus(user, data.config);
-  if (!status.ready) {
+  // force 是给调试用的显式跳过：不受天数/样本/场景阈值约束，方便直接进匹配与聊天界面
+  if (!status.ready && !body.force) {
     return NextResponse.json(
-      { ok: false, error: '风格校准尚未完成，还需要多聊几天', status },
+      { ok: false, error: '风格校准尚未完成，还需要多聊几天（调试面板可直接跳过）', status },
       { status: 403 },
     );
   }

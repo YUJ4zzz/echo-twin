@@ -1,0 +1,28 @@
+{
+  "name": "echo-twin",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "EchoTwin - AI 分身情感陪伴匹配原型：问卷匹配 + 风格校准 + 双向 AI 分身聊天",
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "typecheck": "tsc --noEmit",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "next": "^15.5.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.9.0"
+  }
+}

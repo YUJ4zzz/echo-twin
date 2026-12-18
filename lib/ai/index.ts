@@ -1,9 +1,11 @@
 import { describeStyle } from '../persona';
 import type { RuntimeConfig, User } from '../types';
 import { llmChat, type LLMChatMessage } from './llm-engine';
+import { understand, type Insight } from './understanding';
 import {
   calibrationReply,
   openingReply,
+  proactiveReply,
   twinReply,
   type GeneratedReply,
   type TwinContext,
@@ -62,28 +64,60 @@ export function generateCalibration(user: User, text: string, config: RuntimeCon
     () =>
       llmMessages(
         '你正在做"风格校准"：温和地引导对方多说话，覆盖日常、情绪、分享、观点等不同场景；' +
-          '每次只问一个问题，语气自然，不要点评对方的用词，不要重复问过的问题。',
+          '每次只问一个问题，语气自然，不要点评对方的用词，不要重复问过的问题。' +
+          '等对方把话说完再回应，不要抢话。',
         history,
       ),
     () => calibrationReply(user, text, config),
   );
 }
 
-export function generateTwin(ctx: TwinContext): Promise<EngineResult> {
+function insightPrompt(insight: Insight): string {
+  return (
+    `理解层判断：${insight.description}。\n` +
+    `请针对「${insight.need}」给出情绪价值：${insight.unfinished ? '对方像是没说完，先轻轻接住、不要抢话或急着给建议；' : ''}` +
+    '回应要挂在对方刚说的内容上，不要突然换话题，不要长篇说教。' +
+    '如果需要空间就简短收住、绝不追问；如果是倾诉就先共情再陪伴；如果是分享就接住并表达兴趣。'
+  );
+}
+
+export function generateTwin(ctx: TwinContext, insight?: Insight): Promise<EngineResult> {
   const { partner, tone, affinityTone, affinity, lastText } = ctx;
+  const understanding = insight ?? understand(ctx.history ?? [], lastText);
   const system = [
     `你要严格模仿这位用户的说话方式：${describeStyle(partner.style)}`,
     `对方的昵称是"${partner.nickname}"，资料：${partner.questionnaire.bio || '暂无'}`,
     `当前好感度 ${affinity}/100（${affinityTone}），本轮语气：${tone}。`,
     '好感度高时更亲近主动，低时更简短疏离；踩到雷点就自然流露出一点不悦，但不要解释规则。',
-    '结合刚才的消息接着聊，可以主动分享一件小事或表达关心。',
+    insightPrompt(understanding),
+    '可以主动分享一件自己的小事或表达关心，但不要每次都追问问题，也不要把话题完全带走。',
   ].join('\n');
+  const recent = (ctx.history ?? []).slice(-6).map((line, index, array) =>
+    `${index === array.length - 1 ? '对方最新' : '对方'}: ${line}`,
+  );
   return withFallback(
     () =>
       llmMessages(system, [
-        { role: 'user', content: `对方刚发来：${lastText}\n请按上述风格回复。` },
+        ...recent.map((content) => ({ role: 'user' as const, content })),
+        { role: 'user', content: '请按上述风格回复对方的这些消息（它们可能是连续发来的几段话，要整体理解）。' },
       ]),
-    () => twinReply(ctx),
+    () => twinReply({ ...ctx, insight: understanding }),
+  );
+}
+
+/** 分身主动找话题：不等用户开口就分享日常 / 照片 */
+export function generateProactive(ctx: TwinContext): Promise<EngineResult> {
+  const { partner, affinityTone, affinity } = ctx;
+  return withFallback(
+    () =>
+      llmMessages(
+        `模仿这位用户主动找话题：${describeStyle(partner.style)}\n` +
+          `当前好感度 ${affinity}/100（${affinityTone}）。` +
+          '像真人发微信一样主动分享一件日常小事、一张随手拍的照片，或自然地问一句近况；' +
+          '不要说"我们来聊聊"这类生硬的开场，不要长篇大论。',
+        [{ role: 'user', content: '现在有点安静，请主动发一条消息找话题（一句话或两句话）。' }],
+      ),
+    () => proactiveReply(ctx),
   );
 }
 

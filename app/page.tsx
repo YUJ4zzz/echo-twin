@@ -26,6 +26,7 @@ export default function Home() {
   const [error, setError] = useState('');
   const [mirror, setMirror] = useState<ChatMessage[]>([]);
   const [fallback, setFallback] = useState('');
+  const [insight, setInsight] = useState('');
 
   const refresh = useCallback(async (userId?: string | null): Promise<StateResponse> => {
     const id = userId === undefined ? localStorage.getItem('echotwin.userId') : userId;
@@ -146,8 +147,8 @@ export default function Home() {
         {activeView === 'onboarding' ? <Onboarding {...common} /> : null}
         {activeView === 'calibration' ? <CalibrationChat {...common} /> : null}
         {activeView === 'matching' ? <MatchView {...common} /> : null}
-        {activeView === 'chat' ? <ChatRoom {...common} onMirror={setMirror} onFallback={setFallback} /> : null}
-        {activeView === 'debug' ? <DebugPanel {...common} mirror={mirror} fallback={fallback} /> : null}
+        {activeView === 'chat' ? <ChatRoom {...common} onMirror={setMirror} onFallback={setFallback} onInsight={setInsight} /> : null}
+        {activeView === 'debug' ? <DebugPanel {...common} mirror={mirror} fallback={fallback} insight={insight} /> : null}
       </div>
 
       {toast ? <div className="toast">{toast}</div> : null}

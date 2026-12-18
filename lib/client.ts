@@ -26,6 +26,10 @@ export interface SendResult {
   trigger: { name: string; delta: number; tone: string };
   engine: 'llm' | 'mock';
   fallbackReason?: string;
+  /** 理解层给出的意图/情绪判断，调试面板可见 */
+  insight?: string;
+  /** 本次等用户说完后合并了几条消息 */
+  waited?: number;
 }
 
 export interface CalibrationResult {

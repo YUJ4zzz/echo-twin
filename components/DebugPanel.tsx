@@ -8,9 +8,10 @@ import type { CommonProps } from '@/lib/ui';
 interface Props extends CommonProps {
   mirror: ChatMessage[];
   fallback: string;
+  insight: string;
 }
 
-export default function DebugPanel({ state, refresh, notify, mirror, fallback }: Props) {
+export default function DebugPanel({ state, refresh, notify, mirror, fallback, insight }: Props) {
   const [config, setConfig] = useState<RuntimeConfig>(state.config);
   const [saving, setSaving] = useState(false);
 
@@ -67,8 +68,12 @@ export default function DebugPanel({ state, refresh, notify, mirror, fallback }:
               <div className="debug-row"><label>最少场景覆盖</label><input type="number" value={config.calibrationMinScenes} onChange={(e) => setNumber('calibrationMinScenes', e.target.value)} /></div>
               <div className="debug-row"><label>初始好感度</label><input type="number" value={config.affinityStart} onChange={(e) => setNumber('affinityStart', e.target.value)} /></div>
               <div className="debug-row"><label>好感度上限</label><input type="number" value={config.affinityMax} onChange={(e) => setNumber('affinityMax', e.target.value)} /></div>
+              <div className="debug-row"><label>自定义内容语义权重</label><input type="number" value={config.semanticWeight} onChange={(e) => setNumber('semanticWeight', e.target.value)} /></div>
+              <div className="debug-row"><label>分身打字基准延迟(ms)</label><input type="number" value={config.replyDelayMs} onChange={(e) => setNumber('replyDelayMs', e.target.value)} /></div>
+              <div className="debug-row"><label>等你说完的停顿(ms)</label><input type="number" value={config.composeWaitMs} onChange={(e) => setNumber('composeWaitMs', e.target.value)} /></div>
+              <div className="debug-row"><label>主动找话题间隔(ms)</label><input type="number" value={config.proactiveIntervalMs} onChange={(e) => setNumber('proactiveIntervalMs', e.target.value)} /></div>
               <div style={{ fontSize: 11, color: 'var(--text-sub)', lineHeight: 1.7, marginTop: 10 }}>
-                想马上体验匹配：把「最少消息样本」调到 8、「最少天数」调到 0 即可。改完记得回到校准页点 ⚡ 灌样本或直接聊天。
+                想马上体验匹配：把「最少消息样本」调到 8、「最少天数」调到 0 即可。语义权重建议 4~8，压低它就不会让自定义内容盖过硬偏好。
               </div>
             </div>
 
@@ -79,6 +84,8 @@ export default function DebugPanel({ state, refresh, notify, mirror, fallback }:
               <div className="kv"><span>会话数</span><span>{state.stats.pairs}</span></div>
               <div className="kv"><span>消息数</span><span>{state.stats.messages}</span></div>
               <div className="kv"><span>画像置信度</span><span>{Math.round((state.user?.style.confidence ?? 0) * 100)}%</span></div>
+              <div className="kv"><span>自定义表情包 / 照片</span><span>{state.user?.stickers?.length ?? 0} / {state.user?.photos?.length ?? 0}</span></div>
+              <div className="kv"><span>语义权重</span><span>{state.config.semanticWeight} 分上限</span></div>
               {fallback ? <div className="kv"><span>LLM 回退原因</span><span style={{ color: 'var(--danger)' }}>{fallback.slice(0, 60)}</span></div> : null}
               <div className="actions" style={{ marginTop: 14 }}>
                 <button className="btn sm" onClick={seedDemo}>生成演示用户</button>
@@ -107,6 +114,15 @@ export default function DebugPanel({ state, refresh, notify, mirror, fallback }:
             ))}
             <div style={{ fontSize: 11, color: 'var(--text-sub)', marginTop: 10 }}>
               关键词按顺序命中即累加好感度；绝对值最大的规则决定本轮回复语气。关键词可直接改。
+            </div>
+          </div>
+
+          <div className="section-title">理解层 · 分身回复前先判断了什么</div>
+          <div className="debug-card">
+            <div className="kv"><span>最近一次判断</span><span>{insight || '发一条消息后，这里会显示意图、情绪与需要的情绪价值'}</span></div>
+            <div style={{ fontSize: 11, color: 'var(--text-sub)', lineHeight: 1.7, marginTop: 10 }}>
+              连续发几条消息会被合并成一次理解，等你说完才回复；回复按打字速度延迟并显示「对方正在输入中」。
+              接 LLM 时这段判断会写进 system prompt，让真实模型也按同一套情绪需求来回应。
             </div>
           </div>
 

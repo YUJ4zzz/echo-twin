@@ -31,13 +31,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, alreadyMatched: true, state: await buildState(user.id) });
   }
 
-  let candidate = findBestMatch(user, data.users, data.pairs);
+  let candidate = findBestMatch(user, data.users, data.pairs, data.config.semanticWeight);
   if (!candidate) {
     // 单人体验兜底：自动补一位带画像的演示用户
     const demoCount = data.users.filter((item) => item.isDemo).length;
     const demo = makeDemoUser(demoCount);
     data.users.push(demo);
-    candidate = findBestMatch(user, data.users, data.pairs);
+    candidate = findBestMatch(user, data.users, data.pairs, data.config.semanticWeight);
   }
   if (!candidate) return NextResponse.json({ ok: false, error: '暂时没有可匹配的人' }, { status: 409 });
 

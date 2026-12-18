@@ -46,7 +46,16 @@ npm run smoke       # 端到端冒烟测试（需先启动 dev 或 start）
 
 GitHub Actions 配置以示例形式放在 [`ci/ci.yml.example`](ci/ci.yml.example)：把它复制到 `.github/workflows/ci.yml` 即可启用自动 typecheck + build（推送该路径需要 Token 含 `workflow` 权限，或直接在 GitHub 网页端添加文件）。
 
-当前版本 **v0.1.0**：可运行基线，参数与功能会持续迭代，见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+当前版本 **v0.2.0**：在 v0.1.0 可运行基线上补齐了自定义内容语义匹配、真实图片/自定义表情包、拟人化回复节奏、理解层与主动找话题，见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+### v0.2 新增：更像真人的四件事
+
+1. **问卷可以自己写**：自定义标签 + 开放问答（题目和答案都由你填）。`lib/semantic.ts` 用概念词典把"看电影/追剧""撸猫/猫奴"归成同一类意思，做低权重语义相似加分（`SEMANTIC_WEIGHT` 默认 6 分上限，可在调试面板改），所以自定义内容不会盖过性别、语言、地域这些硬偏好。
+2. **表情包与图片是真的**：60+ 内置表情分组展示；上传图片会压缩后生成自己的表情包；图片按钮可直接发图。照片还能在问卷里上传，分身会当作自己的日常照片主动分享给你。
+3. **回复节奏**：连续发几条消息会先缓冲，等你停顿（`COMPOSE_WAIT_MS` 默认 1600ms）后合并成一次理解、只回一次；回复按字数模拟打字延迟（`REPLY_DELAY_MS` 默认 2000ms），期间头部显示「对方正在输入中......」。
+4. **先理解再回应，且会主动找话题**：`lib/ai/understanding.ts` 判断意图、情绪、需要的情绪价值（共情 / 陪伴 / 被接住 / 给空间…），据此选回应并挂到对方刚聊到的话题上；分身在安静一段时间后或点击 ✨ 会主动分享日常/照片（`PROACTIVE_INTERVAL_MS` 默认 45s）。接 LLM 时这段判断会写进 system prompt。
+
+> 关于 Instagram / 小红书等平台：问卷里的「愿意关联」只是**意愿标记**，原型不会真的抓取任何平台数据（第三方 OAuth、审核与隐私成本远超原型范围）。当前可运行的等价路径是**用户自己上传照片 → 分身按话题主动推送**。
 
 ---
 
@@ -54,13 +63,15 @@ GitHub Actions 配置以示例形式放在 [`ci/ci.yml.example`](ci/ci.yml.examp
 
 | 模块 | 内容 |
 | --- | --- |
-| 资料问卷 | 昵称/头像、性别、年龄、家乡、现居城市、语言、期望对象性别、兴趣标签、陪伴风格、活跃时段、自我介绍、雷点关键词 |
+| 资料问卷 | 基础信息 + 兴趣/陪伴风格 + **自定义标签、开放问答、社交平台关联意愿、照片上传、主动话题开关** |
 | 风格校准 | 与引导 AI 聊天，实时提取句长、语气词、表情包、标点习惯、话题分布、场景覆盖、温暖度/俏皮度，计算画像置信度 |
-| 匹配引擎 | 问卷加权打分 + 画像相似度小幅加权，返回匹配分与可读的匹配理由 |
-| 分身聊天 | 按对方画像生成回复（连发短消息、表情包、图片/视频/语音占位、输入中状态），明确标注「AI 分身」 |
+| 匹配引擎 | 问卷加权打分 + **自定义内容语义相似（低权重）** + 画像相似度小幅加权，返回匹配分与可读理由 |
+| 分身聊天 | 按对方画像生成回复；**分组表情包、上传生成自定义表情包、真实图片消息**、连发短句、输入中状态与打字延迟、明确标注「AI 分身」 |
+| 理解层 | 回复前判断意图/情绪/需要的情绪价值；连续消息合并理解，等用户说完、不抢话、不突然换话题 |
+| 主动陪伴 | 分身主动找话题、分享日常与照片（可定时或手动触发 ✨），可在问卷里关闭 |
 | 情感参数 | 雷点/共情关键词 → 好感度变化 → 影响分身语气；冷落、冒犯、边界感都有不同反应 |
 | 双向分身 | 你的分身也在对方视角用你的口吻回话，调试面板可观察 |
-| 调试面板 | 热改校准阈值、好感度范围、雷点规则，查看引擎状态、LLM 回退原因、生成演示用户、清空数据 |
+| 调试面板 | 热改校准阈值、语义权重、打字/停顿/主动间隔、雷点规则；查看理解层判断、引擎状态、LLM 回退原因 |
 
 ---
 
@@ -124,18 +135,19 @@ LLM 调用失败会自动回退到 mock，并在调试面板显示回退原因�
 ```
 app/
   api/                    # Route Handlers（全部 nodejs runtime）
-    profile/ state/ config/ demo/seed/ reset/
-    chat/calibration/ chat/send/
+    profile/ state/ config/ demo/seed/ reset/ assets/
+    chat/calibration/ chat/send/ chat/proactive/
     calibration/batch/    # 演示样本批量灌入
     match/
   page.tsx                 # 主容器与阶段导航
   globals.css              # 微信/QQ 风格样式
-components/                # Onboarding / CalibrationChat / MatchView / ChatRoom / DebugPanel
+components/                # Onboarding / CalibrationChat / MatchView / ChatRoom / DebugPanel / MessageBubble
 lib/
-  ai/                      # mock-engine / llm-engine / 统一入口
+  ai/                      # mock-engine / llm-engine / understanding（理解层）/ 统一入口
   persona.ts               # 风格画像提取与置信度
-  matching.ts               # 匹配打分
-  affinity.ts              # 雷点与好感度
+  semantic.ts              # 概念词典与语义相似（可替换为 embedding）
+  matching.ts              # 匹配打分（含低权重语义加分）
+  affinity.ts             # 雷点与好感度
   store.ts                 # 本地 JSON 持久化（.data/db.json，git 已忽略）
   config.ts / types.ts / demo.ts / server.ts / client.ts / ui.ts
 ```
@@ -151,8 +163,10 @@ lib/
 | POST | `/api/chat/calibration` | 校准期收发消息，增量更新画像 |
 | POST | `/api/calibration/batch` | 批量灌入演示样本 |
 | POST | `/api/match` | 触发匹配并生成分身开场白 |
-| POST | `/api/chat/send` | 发送聊天消息，返回分身回复与好感度变化 |
-| GET/POST | `/api/config` | 读取/热改参数 |
+| POST | `/api/chat/send` | 发送聊天消息；支持 `batch` 一次送多条连续消息，整体理解后只回一次 |
+| POST | `/api/chat/proactive` | 分身主动找话题 / 分享日常照片 |
+| POST | `/api/assets` | 上传图片生成自定义表情包、上传照片、删除素材 |
+| GET/POST | `/api/config` | 读取/热改参数（含语义权重、打字延迟、停顿、主动间隔） |
 | POST | `/api/demo/seed` | 生成演示用户 |
 | POST | `/api/reset` | 清空本地数据 |
 
@@ -166,7 +180,7 @@ lib/
 2. **双方知情同意**：设定中分身互聊以双方都同意为前提，不设计"让真人误以为对面是真人"的功能。
 3. **数据最小化**：问卷、画像、聊天记录只写本机 `.data/db.json`，不上传、不埋点、不接第三方分析；`.gitignore` 已排除。
 4. **可删除**：调试面板一键清空全部本地数据；画像结构是可读 JSON，可自行导出/编辑/删除。
-5. **不做真实社交**：没有账号体系、没有陌生人即时互通、没有真实音视频传输，图片/视频/语音均为 UI 占位。
+5. **不做真实社交**：没有账号体系、没有陌生人即时互通、没有真实音视频传输；图片会压缩后只存本机 `.data/db.json`，视频/语音仍是 UI 占位。社交平台「关联」只是意愿标记，**不会调用任何第三方接口或抓取平台数据**。
 
 如果你打算把它做成真实产品，请先补齐实名与同意流程、数据加密与留存策略、未成年人保护、申诉与人工介入机制，以及"AI 生成内容"的显著标识义务。
 
@@ -176,7 +190,8 @@ lib/
 
 - 存储是单机 JSON 文件，没有并发与多租户，正式使用需换数据库 + 账号体系。
 - 风格画像是统计特征 + 模板/提示词，不是微调模型；想更像本人可以接 few-shot 样本库或 LoRA 微调。
-- 图片/视频/语音只是消息类型占位，没有上传与 WebRTC 传输。
+- 图片走本地压缩 + data URL，视频/语音仍是类型占位，没有 WebRTC 传输；真实社交平台抓取未实现（仅意愿标记）。
+- 默认 `mock` 引擎是规则引擎，理解与生成能力有限；配 `OPENAI_API_KEY` 会自动切 LLM，理解层判断会一并写进 system prompt。
 - 匹配是单次全局最优，没有推荐队列、双向确认与冷启动策略。
 - 校准期的 7 天 / 150 条是初始经验值，需要用真实聊天数据重新标定。
 

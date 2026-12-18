@@ -255,6 +255,24 @@ button { cursor: pointer; }
 .empty { text-align: center; color: var(--text-sub); padding: 60px 20px; line-height: 1.9; font-size: 13px; }
 .loading { display: grid; place-items: center; height: 100%; color: var(--text-sub); font-size: 13px; }
 
+/* v0.2：分组表情包、自定义图片表情、真实图片消息、输入中状态 */
+.sticker-panel { display: block; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--surface-2); max-height: 208px; overflow-y: auto; }
+.sticker-cats { display: flex; flex-direction: column; gap: 10px; }
+.sticker-cat-name { font-size: 11px; color: var(--text-sub); margin-bottom: 6px; }
+.sticker-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.sticker-grid button { border: 0; background: #fff; border-radius: 8px; font-size: 24px; width: 42px; height: 42px; padding: 0; overflow: hidden; }
+.sticker-grid button:hover { background: var(--brand-soft); }
+.sticker-grid button img, .sticker-img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.bubble.sticker .sticker-img { width: 68px; height: 68px; }
+.upload-sticker { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border: 1px dashed #c9ced6; border-radius: 8px; cursor: pointer; font-size: 20px; color: var(--text-sub); }
+.upload-sticker:hover { background: var(--brand-soft); }
+.upload-sticker input { display: none; }
+.bubble.image-bubble { padding: 6px; background: #fff; }
+.image-bubble img { display: block; max-width: 240px; max-height: 200px; border-radius: 8px; }
+.image-caption { font-size: 11px; color: var(--text-sub); padding: 5px 4px 2px; }
+.typing-label { color: var(--brand-dark); font-weight: 600; }
+.tool-btn input { display: none; }
+
 @media (max-width: 900px) {
   .app { padding: 8px; height: auto; min-height: 100vh; }
   .workspace { flex-direction: column; }

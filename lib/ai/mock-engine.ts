@@ -1,11 +1,17 @@
 import { STICKER_PACK } from '../config';
 import type { RuntimeConfig, SceneTag, StyleProfile, User, MessageKind } from '../types';
 import { pick, topKeys } from '../util';
+import type { Insight, Need } from './understanding';
+import { pickProactiveTopic } from './understanding';
 
 export interface GeneratedReply {
   parts: string[];
   kind: MessageKind;
   sticker?: string;
+  /** 主动分享的照片（压缩 data URL） */
+  image?: string;
+  caption?: string;
+  proactive?: boolean;
 }
 
 const CALIBRATION_OPENERS = [
@@ -21,36 +27,59 @@ const CALIBRATION_PROMPTS: Record<SceneTag, string[]> = {
   other: ['再多跟我聊两句吧，我想听听你平时怎么说话', '随便说点什么都可以，我在慢慢熟悉你的语气'],
 };
 
-const OPENERS: Record<string, string[]> = {
-  affectionate: ['刚好在想你，消息就来了', '跟你聊着挺安心的', '今天也想跟你说说话'],
-  warm: ['嗯嗯我在听', '刚看到你发的', '你说这个我想到一件事'],
-  engaged: ['这个我感兴趣！', '等等，展开讲讲', '哈哈哈这个必须聊'],
-  neutral: ['刚忙完，看到消息了', '嗯，我这边也差不多', '说说看'],
-  guarded: ['嗯，我看到了', '还好，你呢', '慢慢说'],
-  cold: ['哦，知道了', '行吧', '先这样'],
-  flat: ['嗯', '哦', '好'],
-  respect: ['好，那我不问了', '明白，这个话题跳过', '收到，我注意分寸'],
-  affectionate_extra: ['别太晚睡', '有我呢', '想听你多说一点'],
+/** 按"需要的情绪价值"选回应，而不是随机拼通用句子 */
+const EMPATHY: Record<Need, string[]> = {
+  empathy: ['听着就挺不好受的', '嗯，我听懂了', '这种时候真的会累', '换我估计也得缓一会儿'],
+  company: ['我在这儿呢', '不急着回，我陪你待会儿', '先歇一会儿也没关系', '慢慢说，我不走'],
+  encouragement: ['已经很不容易了', '其实你扛得比自己以为的多', '别太逼自己', '会过去的，慢慢来'],
+  recognition: ['这个我记住了', '哈哈哈这个有意思', '你一说我都想看了', '等等，展开讲讲'],
+  cheer: ['哈哈哈太好了', '替你开心', '这必须高兴一下', '听着就很爽'],
+  space: ['好，我不问了', '那先不打扰你', '收到，我注意分寸', '你说了算'],
+  answer: ['我想想啊', '这个嘛', '说实话我也不太确定', '嗯，我的感觉是'],
+  listen: ['嗯嗯我在听', '刚看到你发的', '你说这个我想到一件事', '原来是这样'],
 };
 
-const BODY: Record<string, string[]> = {
-  affectionate: ['感觉我们越来越熟了', '你今天说的我记住了', '跟你说话不用绷着'],
-  warm: ['别太勉强自己', '慢慢来就好', '我陪你待一会儿', '你这么说我会有点在意'],
-  engaged: ['然后呢？', '这个细节好有意思', '我也想试试'],
-  neutral: ['今天也就那样', '刚吃了点东西', '窗外天气还行'],
-  guarded: ['还行吧', '没什么特别的', '你先说'],
-  cold: ['我这边先忙', '回头再说', '嗯，就这样'],
-  flat: ['嗯', '好', '都行'],
-  respect: ['我不追问了', '你舒服最重要'],
+const FOLLOWUP: Record<Need, string[]> = {
+  empathy: ['要不要说说后来怎么样了', '现在好点了吗'],
+  company: ['想说的时候随时找我', '我就在这儿'],
+  encouragement: ['我陪着你', '别一个人扛'],
+  recognition: ['还有吗', '然后呢'],
+  cheer: ['还有别的好事吗', '怎么发现的'],
+  space: ['', ''],
+  answer: ['你觉得呢', '你那边是什么情况'],
+  listen: ['你接着说', '还有呢'],
 };
+
+/** 话题挂钩：把回复挂到用户实际聊到的概念上，避免各说各的 */
+const TOPIC_HOOKS: Record<string, string[]> = {
+  猫狗: ['说到猫', '毛孩子那部分'], 美食: ['说到吃的', '这个我馋了'],
+  音乐: ['说到歌', '单曲循环那种'], 电影: ['说到片子', '那个结尾'],
+  工作学业: ['说到上班', '这阵子确实忙'], 天气季节: ['说到天气', '外面这会儿'],
+  旅行: ['说到出去玩', '路上那段时间'], 拍照: ['说到拍照', '那张照片'],
+  咖啡奶茶: ['说到奶茶', '这家店'], 运动: ['说到运动', '这个节奏'],
+  读书: ['说到书', '那本'], 二次元: ['说到番', '这一段'],
+  睡眠: ['说到睡觉', '这个点'], 游戏: ['说到游戏', '这局'],
+  夜猫子: ['这个点', '半夜那会儿'], 情绪陪伴: ['你说这个', '这种时候'],
+  分享日常: ['你发的这个', '这种小事'], 慢节奏: ['慢慢来', '不急'],
+  幽默: ['哈哈', '这个好笑'], 浪漫: ['这种时刻', '说来有点仪式感'],
+};
+
+const SELF_SHARE = [
+  '我这边刚忙完，坐下来歇会儿', '刚才走神了半天', '今天也就那样，平平淡淡的',
+  '刚给自己倒了杯水', '窗外安静得有点不习惯', '突然想跟你说两句',
+];
 
 /** 把一句通用回复按用户画像"染色"：句长、语气词、表情、标点习惯 */
-function stylize(text: string, style: StyleProfile): string {
+function stylize(text: string, style: StyleProfile, allowSadParticles = true): string {
   if (!style.messageCount) return text;
   let output = text;
 
-  if (style.particles.length && Math.random() < 0.55) {
-    output += pick(style.particles);
+  // "呜呜"这类委屈语气词不该出现在开心/主动分享的句子里
+  const particles = allowSadParticles
+    ? style.particles
+    : style.particles.filter((particle) => !/呜|哭|唉/.test(particle));
+  if (particles.length && Math.random() < 0.55) {
+    output += pick(particles);
   }
 
   if ((style.emojis.length || style.stickers.length) && Math.random() < clamp01(style.emojiRate * 0.8 + 0.12)) {
@@ -77,7 +106,6 @@ export function calibrationReply(user: User, text: string, config: RuntimeConfig
     return { parts: [pick(CALIBRATION_OPENERS)], kind: 'text' };
   }
 
-  // 优先补覆盖不足的场景，让画像样本更均衡
   const scenes = user.style.scenes;
   const weakest = (Object.keys(scenes) as SceneTag[])
     .filter((scene) => scene !== 'other')
@@ -97,40 +125,89 @@ export interface TwinContext {
   affinity: number;
   lastText: string;
   lastKind: MessageKind;
+  /** 累积的上下文（用户连续几条消息），用于理解"到底在讲什么" */
+  history?: string[];
+  insight?: Insight;
 }
 
-/** 用"对方"的画像生成回复：这是 AI 分身的核心，不是通用陪聊机器人 */
+/** 用"对方"的画像生成回复：先理解意图与情绪需求，再按语气与画像染色 */
 export function twinReply(ctx: TwinContext): GeneratedReply {
   const style = ctx.partner.style;
   const tone = ctx.tone !== 'neutral' ? ctx.tone : ctx.affinityTone;
-  const bucket = OPENERS[tone] ? tone : 'neutral';
-  const opener = pick(OPENERS[bucket]);
-  const body = pick(BODY[bucket] ?? BODY.neutral);
-  const topics = topKeys(style.topics, 4);
-  const topicHint = topics.length && Math.random() < 0.35 ? `说到${pick(topics)}，` : '';
+  const insight = ctx.insight;
+  const need = insight?.need ?? 'listen';
+  const cold = tone === 'cold' || tone === 'flat' || tone === 'respect' || need === 'space';
 
   // 对方发的是表情包/图片时，真人大概率也回一个表情包
   if (ctx.lastKind === 'sticker' || ctx.lastKind === 'image' || ctx.lastKind === 'video') {
     if (Math.random() < 0.7) {
+      const custom = ctx.partner.stickers ?? [];
+      if (custom.length && Math.random() < 0.35) {
+        const sticker = pick(custom);
+        return { parts: [sticker.image ? '' : (sticker.emoji ?? '✨')], kind: 'sticker', sticker: sticker.emoji, image: sticker.image };
+      }
       const sticker = style.stickers.length && Math.random() < 0.6 ? pick(style.stickers) : pick(STICKER_PACK);
       return { parts: [sticker], kind: 'sticker', sticker };
     }
   }
 
-  const bodyChance = style.sentenceStyle === 'short' ? 0.3 : 0.65;
-  const main = stylize(`${topicHint}${opener}${Math.random() < bodyChance ? `，${body}` : ''}`, style);
-  const parts = [main];
+  // 冷淡/边界时明显收短，不追问
+  if (cold) {
+    const short = stylize(pick(EMPATHY[need] ?? EMPATHY.space), style);
+    return { parts: [short], kind: 'text' };
+  }
 
-  // 真人的"连发"：短句风格 + 高俏皮度时更容易拆成 2-3 条
-  const multiChance =
-    (style.sentenceStyle === 'short' ? 0.35 : 0.12) + (style.playfulness > 0.65 ? 0.18 : 0) - (tone === 'cold' || tone === 'flat' ? 0.3 : 0);
-  if (Math.random() < multiChance) {
+  const hookOptions = (insight?.topics ?? []).flatMap((topic) => TOPIC_HOOKS[topic] ?? []);
+  const hook = hookOptions.length && Math.random() < 0.65 ? `${pick(hookOptions)}，` : '';
+  const upbeat = need === 'cheer' || need === 'recognition' || need === 'answer';
+  const opener = stylize(`${hook}${pick(EMPATHY[need])}`, style, !upbeat);
+  const parts = [opener];
+
+  // 好感度高、或对方需要陪伴时，主动补一句自己的日常/关心（不是干等用户找话题）
+  const engageChance = ctx.affinity >= 70 ? 0.55 : ctx.affinity >= 45 ? 0.35 : 0.15;
+  if (Math.random() < engageChance) {
+    const follow = pick(FOLLOWUP[need]);
+    const selfShare = Math.random() < 0.5 ? pick(SELF_SHARE) : follow;
+    if (selfShare) parts.push(stylize(selfShare, style));
+  }
+
+  // 真人的"连发"：短句风格 + 高俏皮度时更容易拆成多条
+  const multiChance = (style.sentenceStyle === 'short' ? 0.3 : 0.1) + (style.playfulness > 0.65 ? 0.15 : 0);
+  if (parts.length === 1 && Math.random() < multiChance) {
     parts.push(stylize(pick(['对', '真的', '你懂我意思吧', '嗯嗯', '就是这个感觉']), style));
   }
 
-  // 表情使用率高的画像，偶尔单独补一发贴纸
   const sticker = style.emojiRate > 0.25 && Math.random() < 0.22 ? pick(STICKER_PACK) : undefined;
-  return { parts, kind: 'text', sticker };
+  return { parts: parts.slice(0, 3), kind: 'text', sticker };
+}
+
+/** 分身主动找话题：从画像话题、问卷自定义内容与照片里挑一个方向 */
+export function proactiveReply(ctx: TwinContext): GeneratedReply {
+  const style = ctx.partner.style;
+  const preferred = [
+    ...topKeys(style.topics, 5),
+    ...(ctx.partner.questionnaire.interests ?? []),
+    ...(ctx.partner.questionnaire.customTags ?? []),
+  ];
+  const { prompt } = pickProactiveTopic(preferred);
+  const photos = ctx.partner.photos ?? [];
+  const canSharePhoto = ctx.partner.questionnaire.sharePhotos !== false && photos.length > 0;
+
+  // 有照片且愿意分享时，用"照片 + 一句话"的形式主动分享日常
+  if (canSharePhoto && Math.random() < 0.55) {
+    const photo = pick(photos);
+    return {
+      parts: [stylize(prompt, style, false), photo.caption ? stylize(photo.caption, style, false) : '给你看看'],
+      kind: 'image',
+      image: photo.image,
+      caption: photo.caption,
+      proactive: true,
+    };
+  }
+
+  const parts = [stylize(prompt, style, false)];
+  if (Math.random() < 0.5) parts.push(stylize(pick(['你今天怎么样', '在干嘛呀', '有空说说', '想听你讲两句']), style, false));
+  return { parts, kind: 'text', proactive: true };
 }
 
 /** 生成一条"破冰"开场白，用匹配到的那个人的口吻 */
@@ -142,4 +219,3 @@ export function openingReply(partner: User, reasons: string[]): GeneratedReply {
       : `嗨，我是${partner.nickname}～系统说我们${reason}，就来看看你`;
   return { parts: [stylize(text, partner.style)], kind: 'text' };
 }
-

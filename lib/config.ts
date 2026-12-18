@@ -58,6 +58,10 @@ export function buildDefaultConfig(): RuntimeConfig {
     calibrationMinScenes: envInt('CALIBRATION_MIN_SCENES', 3),
     affinityStart: envInt('AFFINITY_START', 50),
     affinityMax: envInt('AFFINITY_MAX', 100),
+    semanticWeight: envInt('SEMANTIC_WEIGHT', 6),
+    replyDelayMs: envInt('REPLY_DELAY_MS', 2000),
+    composeWaitMs: envInt('COMPOSE_WAIT_MS', 1600),
+    proactiveIntervalMs: envInt('PROACTIVE_INTERVAL_MS', 45000),
     triggerRules: DEFAULT_TRIGGER_RULES.map((rule) => ({ ...rule, keywords: [...rule.keywords] })),
   };
 }
@@ -70,5 +74,14 @@ export const SCENE_LABELS: Record<string, string> = {
   other: '其他',
 };
 
-export const STICKER_PACK = ['🥺', '😭', '🤗', '😾', '🐱', '✨', '🍜', '🌙', '💤', '🫶', '🎧', '🧋'];
-export const EMOJI_POOL = ['😂', '🥰', '😭', '🥺', '✨', '🫠', '🤔', '😴', '🫶', '🍀'];
+/** 内置表情包按场景分组，前端面板分组展示，也用于分身按画像挑贴纸 */
+export const STICKER_GROUPS: { name: string; items: string[] }[] = [
+  { name: '日常', items: ['🙂', '😌', '🤔', '😶', '🫠', '😪', '🥱', '🤗', '🫶', '👋', '✨', '🌙'] },
+  { name: '开心', items: ['😂', '🥰', '😆', '🤭', '🎉', '🍀', '🫶', '😎', '🥳', '💃'] },
+  { name: '委屈', items: ['🥺', '😭', '😿', '💔', '😞', '🥲', '🫥', '😣'] },
+  { name: '猫狗', items: ['🐱', '🐶', '🐾', '😾', '🐰', '🐻', '🦊', '🐼'] },
+  { name: '吃喝', items: ['🍜', '🧋', '☕', '🍰', '🍚', '🍉', '🍺', '🍿'] },
+  { name: '陪伴', items: ['💤', '🎧', '🧸', '📷', '🌊', '☔', '📚', '🪐', '🎈'] },
+];
+export const STICKER_PACK = STICKER_GROUPS.flatMap((group) => group.items);
+export const EMOJI_POOL = ['😂', '🥰', '😭', '🥺', '✨', '🫠', '🤔', '😴', '🫶', '🍀', '🫠', '🥲', '🤭', '😌'];

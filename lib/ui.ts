@@ -1,4 +1,7 @@
+import { STICKER_GROUPS } from './config';
 import type { StateResponse } from './api-types';
+
+export { STICKER_GROUPS };
 
 export type View = 'onboarding' | 'calibration' | 'matching' | 'chat' | 'debug';
 
@@ -43,3 +46,35 @@ export const dateLabel = (at: number): string =>
   new Date(at).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' });
 
 export const pct = (value: number): number => Math.round(value * 100);
+
+export const SOCIAL_PLATFORMS = ['Instagram', '小红书', '微博', '朋友圈', '其他平台'];
+export const SAMPLE_QUESTIONS = [
+  '理想中的陪伴是什么样',
+  '周末一般怎么过',
+  '希望对方怎么接住我的情绪',
+  '最近最想和人聊的一件事',
+];
+
+/** 浏览器端把上传图片压成小尺寸 data URL，避免本地 db.json 被撑爆 */
+export function compressImage(file: File, maxSide = 360, quality = 0.72): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('图片读取失败'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('图片解析失败'));
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('浏览器不支持图片压缩'));
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}

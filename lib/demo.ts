@@ -86,6 +86,17 @@ function buildStyle(spec: DemoSpec): StyleProfile {
   return style;
 }
 
+/** 演示用的"照片"：内联 SVG，不请求任何外部资源 */
+function demoPhoto(caption: string, from: string, to: string, emoji: string): { id: string; caption: string; image: string; at: number } {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="220"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="320" height="220" fill="url(#g)"/><text x="160" y="125" text-anchor="middle" font-size="72">${emoji}</text></svg>`;
+  return {
+    id: uid('photo_'),
+    caption,
+    image: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`,
+    at: Date.now() - 3_600_000,
+  };
+}
+
 export function makeDemoUser(index = 0): User {
   const spec = DEMOS[index % DEMOS.length];
   return {
@@ -105,11 +116,22 @@ export function makeDemoUser(index = 0): User {
       activeHours: spec.activeHours,
       bio: spec.bio,
       dealBreakers: spec.dealBreakers,
+      customTags: index % DEMOS.length === 0 ? ['喜欢半夜拍猫', '情绪价值比道理重要'] : ['周末去书店', '不喜欢被催'],
+      customAnswers: index % DEMOS.length === 0
+        ? [{ id: 'ca_1', question: '理想中的陪伴是什么样', answer: '不用一直说话，但发消息有人接住就好' }]
+        : [{ id: 'ca_1', question: '周末一般怎么过', answer: '找个安静的地方看书喝咖啡，慢慢来不着急' }],
+      socialLinks: [],
+      sharePhotos: true,
+      allowProactive: true,
     },
     style: buildStyle(spec),
     calibrationMessages: [],
     isDemo: true,
     consentDisclosed: true,
+    stickers: [],
+    photos: index % DEMOS.length === 0
+      ? [demoPhoto('刚拍到的胖猫 🐱', '#ffe8c7', '#ffc6d9', '🐱'), demoPhoto('今天的奶茶', '#d8f0ff', '#e7ddff', '🧋')]
+      : [demoPhoto('下雨天的窗外', '#cfe0f5', '#e8eef7', '☔')],
   };
 }
 

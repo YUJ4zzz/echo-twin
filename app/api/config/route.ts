@@ -22,6 +22,10 @@ export async function POST(req: Request) {
     'calibrationMinScenes',
     'affinityStart',
     'affinityMax',
+    'semanticWeight',
+    'replyDelayMs',
+    'composeWaitMs',
+    'proactiveIntervalMs',
   ] as const;
   for (const field of intFields) {
     const value = body[field];

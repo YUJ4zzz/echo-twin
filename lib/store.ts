@@ -31,6 +31,19 @@ function normalize(data: AppData): AppData {
     ...(data.config ?? {}),
     triggerRules: data.config?.triggerRules?.length ? data.config.triggerRules : defaults.triggerRules,
   };
+  // 兼容 v0.1.0 的本地数据：补齐问卷与自定义素材字段
+  data.users.forEach((user) => {
+    user.stickers ??= [];
+    user.photos ??= [];
+    const q = user.questionnaire;
+    if (q) {
+      q.customTags ??= [];
+      q.customAnswers ??= [];
+      q.socialLinks ??= [];
+      q.sharePhotos ??= false;
+      q.allowProactive ??= true;
+    }
+  });
   return data;
 }
 

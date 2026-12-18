@@ -33,6 +33,15 @@ export async function POST(req: Request) {
     activeHours: q.activeHours ?? 'night',
     bio: q.bio ?? '',
     dealBreakers: q.dealBreakers ?? [],
+    customTags: q.customTags ?? [],
+    customAnswers: (q.customAnswers ?? []).map((item, index) => ({
+      id: item.id || `ca_${index}`,
+      question: (item.question ?? '').slice(0, 80),
+      answer: (item.answer ?? '').slice(0, 300),
+    })),
+    socialLinks: q.socialLinks ?? [],
+    sharePhotos: Boolean(q.sharePhotos),
+    allowProactive: q.allowProactive !== false,
   };
 
   const data = await getData();
@@ -47,11 +56,16 @@ export async function POST(req: Request) {
       style: emptyStyle(),
       calibrationMessages: [],
       consentDisclosed: Boolean(body.consentDisclosed),
+      stickers: [],
+      photos: [],
     };
     data.users.push(user);
     await save();
-  } else if (body.consentDisclosed) {
-    user.consentDisclosed = true;
+  } else {
+    // 重填问卷时更新资料，方便调试自定义内容与图片素材
+    user.questionnaire = questionnaire;
+    if (body.avatar) user.avatar = body.avatar;
+    if (body.consentDisclosed) user.consentDisclosed = true;
     await save();
   }
 

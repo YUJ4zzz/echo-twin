@@ -2,6 +2,30 @@ export type SceneTag = 'daily' | 'low' | 'share' | 'debate' | 'other';
 export type MessageKind = 'text' | 'sticker' | 'image' | 'video' | 'voice';
 export type CompanionStyle = 'gentle' | 'chatty' | 'quiet' | 'humorous';
 
+/** 用户自己加的开放题：不参与硬偏好打分，只做低权重语义相似匹配 */
+export interface CustomAnswer {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export interface CustomSticker {
+  id: string;
+  label: string;
+  /** 压缩后的 data URL；没有图片时退化为 emoji 文本 */
+  image?: string;
+  emoji?: string;
+  at: number;
+}
+
+export interface UserPhoto {
+  id: string;
+  caption: string;
+  /** 压缩后的 data URL */
+  image: string;
+  at: number;
+}
+
 export interface Questionnaire {
   gender: string;
   hometown: string;
@@ -14,6 +38,16 @@ export interface Questionnaire {
   activeHours: string;
   bio: string;
   dealBreakers: string[];
+  /** 自定义标签：自己写词，走低权重语义匹配 */
+  customTags: string[];
+  /** 自定义开放问答：题目与答案都由用户填写 */
+  customAnswers: CustomAnswer[];
+  /** 愿意关联的社交平台（仅意愿标记，原型不会真的抓取任何平台数据） */
+  socialLinks: string[];
+  /** 是否愿意让分身把 TA 的照片分享给你 */
+  sharePhotos: boolean;
+  /** 是否允许分身主动找话题 / 主动发消息 */
+  allowProactive: boolean;
 }
 
 export interface StyleProfile {
@@ -54,6 +88,12 @@ export interface User {
   calibrationMessages: CalibrationMessage[];
   isDemo?: boolean;
   consentDisclosed: boolean;
+  /** 用户上传、可生成自定义表情包的图片 */
+  stickers: CustomSticker[];
+  /** 用户上传、分身可主动分享的日常照片 */
+  photos: UserPhoto[];
+  /** 上一次主动发起话题的时间，用于节流 */
+  lastProactiveAt?: number;
 }
 
 export interface ChatMessage {
@@ -65,6 +105,11 @@ export interface ChatMessage {
   content: string;
   kind: MessageKind;
   sticker?: string;
+  /** 图片 / 自定义表情 / 分享的照片（压缩后的 data URL） */
+  image?: string;
+  caption?: string;
+  /** 由分身主动发起，而非回复用户 */
+  proactive?: boolean;
   at: number;
   affinityDelta?: number;
   triggeredRule?: string;
@@ -97,6 +142,14 @@ export interface RuntimeConfig {
   calibrationMinScenes: number;
   affinityStart: number;
   affinityMax: number;
+  /** 自定义内容的语义匹配最高加分（低权重） */
+  semanticWeight: number;
+  /** 分身"打字"基础延迟，毫秒；实际按回复字数浮动 */
+  replyDelayMs: number;
+  /** 用户连续说话时等待的停顿，毫秒；停顿后才回复，避免打断 */
+  composeWaitMs: number;
+  /** 分身主动找话题的间隔，毫秒 */
+  proactiveIntervalMs: number;
   triggerRules: TriggerRule[];
 }
 

@@ -1,3 +1,4 @@
+import { freeTextOf, semanticSimilarity } from './semantic';
 import type { Pair, StyleProfile, User } from './types';
 import { clamp, round, topKeys, uid } from './util';
 
@@ -8,7 +9,7 @@ const overlap = (a: string[], b: string[]): string[] =>
   a.filter((item) => b.some((other) => other === item || other.includes(item) || item.includes(other)));
 
 /** 参考常见交友平台的加权打分：硬性偏好优先，软性偏好按重合度给分 */
-export function questionnaireScore(a: User, b: User): { score: number; reasons: string[] } {
+export function questionnaireScore(a: User, b: User, semanticWeight = 6): { score: number; reasons: string[] } {
   const qa = a.questionnaire;
   const qb = b.questionnaire;
   let score = 0;
@@ -74,9 +75,20 @@ export function questionnaireScore(a: User, b: User): { score: number; reasons: 
   }
 
   // 8. 雷点避让：对方资料里出现你明确排斥的词则扣分
-  const partnerText = `${qb.bio} ${qb.interests.join(' ')} ${qb.companionStyle}`;
+  const partnerText = [qb.bio, qb.interests.join(' '), ...(qb.customTags ?? [])].join(' ');
   const dealBreakerHits = qa.dealBreakers.filter((word) => word && partnerText.includes(word));
   if (dealBreakerHits.length) score -= 10;
+
+  // 9. 自定义内容语义相似（低权重）：把双方自由文本映射到概念后比较，
+  //    "看电影/追剧"这类不同说法归到同一概念，因此能匹配到"意思相同"的人。
+  const semantic = semanticSimilarity(freeTextOf(qa), freeTextOf(qb));
+  if (semantic.score > 0) {
+    const bonus = round(semantic.score * semanticWeight, 1);
+    score += bonus;
+    if (semantic.shared.length) {
+      reasons.push(`想法相近：${semantic.shared.slice(0, 3).join('、')}`);
+    }
+  }
 
   return { score: round(clamp(score, 0, 100), 1), reasons };
 }
@@ -115,13 +127,14 @@ export function findBestMatch(
   me: User,
   users: User[],
   pairs: Pair[],
+  semanticWeight = 6,
 ): MatchCandidate | null {
   const pairedIds = new Set(pairs.flatMap((pair) => [pair.userA, pair.userB]));
   const candidates = users.filter((user) => user.id !== me.id && !pairedIds.has(user.id));
   if (!candidates.length) return null;
   const ranked = candidates
     .map((user) => {
-      const base = questionnaireScore(me, user);
+      const base = questionnaireScore(me, user, semanticWeight);
       const similarity = styleSimilarity(me.style, user.style);
       return { user, score: round(clamp(base.score + similarity * 5, 0, 100), 1), reasons: base.reasons };
     })
